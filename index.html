@@ -1,0 +1,2099 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>節奏遊戲</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: "Noto Sans TC", system-ui, sans-serif;
+    background: #070912;
+    color: #f2f4ff;
+    overflow: hidden;
+    overscroll-behavior: none;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  button { font-family: inherit; cursor: pointer; min-height: 2.75rem; touch-action: manipulation; }
+  button:focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; }
+
+  .app {
+    --beat: 0;
+    --glow1: rgba(124, 77, 255, .34);
+    --glow2: rgba(255, 79, 163, .20);
+    --glow3: rgba(53, 196, 255, .20);
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+    transform-origin: 50% 42%;
+    will-change: transform;
+    background:
+      radial-gradient(ellipse 70% 46% at 50% -8%, var(--glow1), transparent 65%),
+      radial-gradient(ellipse 42% 34% at 12% 0%, var(--glow2), transparent 70%),
+      radial-gradient(ellipse 42% 34% at 88% 0%, var(--glow3), transparent 70%),
+      linear-gradient(180deg, #0d1024 0%, #080a18 55%, #05060f 100%);
+  }
+  .app::after {
+    content: "";
+    position: absolute; left: -20%; right: -20%; bottom: -6%;
+    height: 34%;
+    background:
+      repeating-linear-gradient(90deg, rgba(120,140,255,.16) 0 1px, transparent 1px 72px),
+      repeating-linear-gradient(0deg, rgba(120,140,255,.14) 0 1px, transparent 1px 34px);
+    transform: perspective(420px) rotateX(62deg);
+    transform-origin: bottom;
+    mask-image: linear-gradient(180deg, transparent, #000 34%);
+    -webkit-mask-image: linear-gradient(180deg, transparent, #000 34%);
+    pointer-events: none;
+  }
+  .beat-glow {
+    position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse 62% 42% at 50% 0%, rgba(255,255,255,.20), transparent 68%);
+    opacity: var(--beat);
+  }
+  .spot {
+    position: absolute; top: -4%; width: 260px; height: 74%;
+    background: linear-gradient(180deg, rgba(255,255,255,.16), transparent 78%);
+    clip-path: polygon(44% 0, 56% 0, 100% 100%, 0 100%);
+    pointer-events: none;
+    opacity: calc(.45 + var(--beat) * .55);
+  }
+  .spot.left { left: 6%; transform: rotate(13deg); transform-origin: top; }
+  .spot.right { right: 6%; transform: rotate(-13deg); transform-origin: top; }
+
+  /* ---------- HUD ---------- */
+  .hud {
+    position: relative; z-index: 5;
+    display: flex; align-items: center; gap: 14px;
+    padding: 10px 16px 8px;
+    max-width: 1180px; width: 100%; margin: 0 auto;
+  }
+  .song-chip { min-width: 0; }
+  .song-chip .title { font-weight: 900; font-size: 17px; letter-spacing: .04em; white-space: nowrap; }
+  .song-chip .sub { font-size: 11.5px; color: #9aa3c7; white-space: nowrap; }
+  .hud-stats { display: flex; gap: 18px; margin-left: auto; align-items: center; }
+  .stat { text-align: right; }
+  .stat .label { font-size: 10.5px; color: #9aa3c7; letter-spacing: .14em; }
+  .stat .value { font-family: "Bungee", "Noto Sans TC", sans-serif; font-size: 19px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .health-wrap { width: 150px; }
+  .health-wrap .label { font-size: 10.5px; color: #9aa3c7; letter-spacing: .14em; display: flex; justify-content: space-between; }
+  .health-bar {
+    height: 12px; border-radius: 999px; margin-top: 4px;
+    background: rgba(255,255,255,.10);
+    border: 1px solid rgba(255,255,255,.22);
+    overflow: hidden;
+  }
+  .health-bar.low { animation: health-low .5s ease-in-out infinite alternate; border-color: #ff5a5a; }
+  @keyframes health-low { from { box-shadow: 0 0 0 rgba(255,90,90,0); } to { box-shadow: 0 0 14px rgba(255,90,90,.85); } }
+  .health-fill {
+    height: 100%; width: 50%; border-radius: 999px;
+    background: linear-gradient(90deg, #ff4747, #ffd23f 55%, #2ee66b);
+    background-size: 150px 100%;
+    transition: width .18s ease;
+  }
+  .icon-btn {
+    width: 44px; height: 44px; flex: none;
+    display: grid; place-items: center;
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,.22);
+    background: rgba(255,255,255,.07);
+    color: #f2f4ff;
+  }
+  .icon-btn[hidden] { display: none; }
+  .icon-btn:hover { background: rgba(255,255,255,.14); }
+  .icon-btn svg { width: 20px; height: 20px; }
+  .icon-btn .off-line { display: none; }
+  .icon-btn.muted .off-line { display: block; }
+  .icon-btn.muted .waves { display: none; }
+
+  .progress-row {
+    position: relative; z-index: 5;
+    max-width: 1180px; width: 100%; margin: 0 auto;
+    padding: 0 16px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .progress-track {
+    flex: 1; height: 6px; border-radius: 999px;
+    background: rgba(255,255,255,.12); overflow: hidden;
+  }
+  .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #ff4fa3, #35c4ff, #2ee66b); border-radius: 999px; }
+  .time-label { font-size: 12px; color: #9aa3c7; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .beat-dots { display: flex; gap: 6px; }
+  .beat-dots span {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: rgba(255,255,255,.18);
+    transition: background .08s, transform .08s;
+  }
+  .beat-dots span.on { background: #ffd23f; transform: scale(1.4); box-shadow: 0 0 10px #ffd23f; }
+
+  /* ---------- Stage layout ---------- */
+  .stage {
+    position: relative; z-index: 2;
+    flex: 1; min-height: 0;
+    display: grid;
+    grid-template-columns: 196px minmax(0, 640px) 196px;
+    justify-content: center;
+    gap: 16px;
+    padding: 8px 16px 4px;
+    max-width: 1180px; width: 100%; margin: 0 auto;
+  }
+  .panel {
+    align-self: start;
+    margin-top: 92px;
+    background: rgba(13, 16, 36, .66);
+    border: 1px solid rgba(255,255,255,.13);
+    border-radius: 18px;
+    padding: 16px;
+    backdrop-filter: blur(6px);
+  }
+  .panel h2 { margin: 0 0 12px; font-size: 13px; letter-spacing: .18em; color: #9aa3c7; font-weight: 700; }
+  .count-row { display: flex; justify-content: space-between; align-items: baseline; padding: 5px 0; font-size: 14px; }
+  .count-row b { font-family: "Bungee", sans-serif; font-weight: 400; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .count-row .tag { font-family: "Bungee", sans-serif; font-size: 13px; letter-spacing: .04em; }
+  .tag.sick { color: #4de8ff; } .tag.good { color: #2ee66b; } .tag.bad { color: #ffb03a; } .tag.miss { color: #ff5a5a; }
+  .key-guide { display: grid; gap: 10px; }
+  .key-guide .row { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: #c9cfea; }
+  .key-guide .arrow-ic { width: 34px; height: 34px; flex: none; }
+  .key-guide .arrow-ic svg { width: 100%; height: 100%; display: block; }
+  .kbd {
+    display: inline-grid; place-items: center;
+    min-width: 34px; height: 34px; padding: 0 8px;
+    border-radius: 8px;
+    background: #1b2040;
+    border: 1px solid rgba(255,255,255,.28);
+    border-bottom-width: 3px;
+    font-weight: 900; font-size: 15px; color: #fff;
+  }
+  .panel .note-text { margin: 14px 0 0; font-size: 12.5px; line-height: 1.65; color: #9aa3c7; }
+  .panel .note-text b { color: #ffd23f; }
+
+  /* ---------- Lanes ---------- */
+  .lanes-wrap { position: relative; min-height: 0; }
+  .lanes {
+    position: absolute; inset: 0;
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    border-left: 1px solid rgba(255,255,255,calc(.09 + var(--beat) * .14));
+    border-right: 1px solid rgba(255,255,255,calc(.09 + var(--beat) * .14));
+    background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.012) 40%, transparent);
+    mask-image: linear-gradient(180deg, #000 88%, transparent 99%);
+    -webkit-mask-image: linear-gradient(180deg, #000 88%, transparent 99%);
+  }
+  .lane { position: relative; border-right: 1px solid rgba(255,255,255,.07); touch-action: none; }
+  .lane:last-child { border-right: none; }
+  .lane::before {
+    content: ""; position: absolute; inset: 0;
+    background: var(--lane); opacity: 0; transition: opacity .09s;
+    pointer-events: none;
+  }
+  .lane.pressed::before { opacity: .16; }
+  .lane.holding::before { opacity: .24; }
+  .lane::after {
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 62%;
+    background: linear-gradient(180deg, var(--lane), transparent);
+    opacity: 0; pointer-events: none;
+  }
+  .lane.hit-flash::after { animation: lane-flash .3s ease-out; }
+  @keyframes lane-flash { 0% { opacity: .38; } 100% { opacity: 0; } }
+  .lane[data-lane="0"] { --lane: #ff4fa3; }
+  .lane[data-lane="1"] { --lane: #35c4ff; }
+  .lane[data-lane="2"] { --lane: #2ee66b; }
+  .lane[data-lane="3"] { --lane: #ff5a3c; }
+
+  .receptor {
+    position: absolute; top: 12px; left: 50%;
+    width: var(--note-size, 92px); height: var(--note-size, 92px);
+    transform: translateX(-50%);
+    z-index: 3;
+    pointer-events: none;
+    transition: transform .06s ease-out;
+  }
+  .receptor svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .receptor .arrow-shape {
+    fill: rgba(5, 6, 15, .55);
+    stroke: var(--lane);
+    stroke-width: 8;
+    stroke-linejoin: round;
+    transition: fill .06s;
+  }
+  .lane.pressed .receptor { transform: translateX(-50%) scale(.9); }
+  .lane.pressed .receptor .arrow-shape { fill: var(--lane); }
+  .lane.holding .receptor .arrow-shape { fill: var(--lane); filter: drop-shadow(0 0 14px var(--lane)); }
+  .receptor.pop { animation: receptor-pop .18s ease-out; }
+  @keyframes receptor-pop {
+    0% { transform: translateX(-50%) scale(1.3); }
+    100% { transform: translateX(-50%) scale(1); }
+  }
+  .receptor.ghost-pop { animation: ghost-pop .16s ease-out; }
+  @keyframes ghost-pop {
+    0% { transform: translateX(-50%) scale(.86); }
+    100% { transform: translateX(-50%) scale(1); }
+  }
+  .receptor .ring {
+    position: absolute; inset: -8px; border-radius: 50%;
+    border: 4px solid var(--lane); opacity: 0; pointer-events: none;
+  }
+  .receptor.pop .ring { animation: ring-out .36s ease-out; }
+  @keyframes ring-out {
+    0% { opacity: .95; transform: scale(.7); }
+    100% { opacity: 0; transform: scale(1.4); }
+  }
+  .key-chip {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    top: calc(20px + var(--note-size, 92px));
+    z-index: 3;
+    min-width: 38px; height: 30px; padding: 0 9px;
+    display: grid; place-items: center;
+    border-radius: 8px;
+    background: rgba(10, 12, 28, .82);
+    border: 1px solid var(--lane);
+    color: #fff; font-weight: 900; font-size: 15px;
+    pointer-events: none;
+    transition: background .06s, color .06s, transform .06s;
+  }
+  .lane.pressed .key-chip { background: var(--lane); color: #0a0c1c; transform: translateX(-50%) scale(.92); }
+
+  .note {
+    position: absolute; top: 0; left: 50%;
+    width: var(--note-size, 92px); height: var(--note-size, 92px);
+    z-index: 2;
+    pointer-events: none;
+    will-change: transform;
+    visibility: hidden;
+    filter: drop-shadow(0 0 12px var(--lane));
+  }
+  .note svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .note .arrow-shape {
+    fill: var(--lane);
+    stroke: #fff;
+    stroke-width: 7;
+    stroke-linejoin: round;
+  }
+  .note.missed { filter: none; opacity: .45; }
+  .note.missed .arrow-shape { fill: #4a4f6e; stroke: #8b92b8; }
+
+  /* long-note tail */
+  .tail {
+    position: absolute; left: 50%; top: 0;
+    width: calc(var(--note-size, 92px) * .46);
+    transform: translateX(-50%);
+    z-index: 1;
+    border-radius: 999px;
+    background: var(--lane);
+    opacity: .34;
+    border: 3px solid rgba(255,255,255,.55);
+    box-shadow: 0 0 16px -2px var(--lane);
+    pointer-events: none;
+    visibility: hidden;
+    overflow: hidden;
+  }
+  .tail::before {
+    content: ""; position: absolute; inset: 0;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.4) 0 7px, transparent 7px 20px);
+    opacity: .55;
+  }
+  .tail::after {
+    content: ""; position: absolute; left: 50%; bottom: 3px;
+    width: 58%; aspect-ratio: 1; border-radius: 50%;
+    transform: translateX(-50%);
+    background: #fff;
+    box-shadow: 0 0 10px #fff;
+  }
+  .tail.holding { opacity: .88; border-color: #fff; box-shadow: 0 0 26px 2px var(--lane); }
+  .tail.holding::before { animation: tail-flow .28s linear infinite; opacity: .9; }
+  @keyframes tail-flow { from { background-position-y: 0; } to { background-position-y: -20px; } }
+  .tail.missed, .tail.broken { background: #4a4f6e; opacity: .3; box-shadow: none; border-color: rgba(255,255,255,.3); }
+
+  .particle {
+    position: absolute; z-index: 4;
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--lane);
+    pointer-events: none;
+    animation: burst .48s ease-out forwards;
+  }
+  @keyframes burst {
+    0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+    100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(.15); opacity: 0; }
+  }
+  .floater {
+    position: absolute; z-index: 5; left: 50%;
+    transform: translateX(-50%);
+    font-family: "Bungee", "Noto Sans TC", sans-serif;
+    font-size: 17px; color: #fff; white-space: nowrap;
+    text-shadow: 0 2px 0 rgba(0,0,0,.55), 0 0 14px var(--lane);
+    pointer-events: none;
+    animation: float-up .72s ease-out forwards;
+  }
+  @keyframes float-up {
+    0% { opacity: 0; transform: translate(-50%, 8px) scale(.8); }
+    18% { opacity: 1; transform: translate(-50%, 0) scale(1.12); }
+    100% { opacity: 0; transform: translate(-50%, -52px) scale(1); }
+  }
+  .danger-vignette {
+    position: absolute; inset: -4px; z-index: 4; pointer-events: none;
+    box-shadow: inset 0 0 70px 18px rgba(255,40,40,.55);
+    opacity: 0; transition: opacity .25s;
+  }
+  .danger-vignette.on { animation: danger-pulse .55s ease-in-out infinite alternate; }
+  @keyframes danger-pulse { from { opacity: .25; } to { opacity: .8; } }
+
+  /* judgement + combo */
+  .judge-zone {
+    position: absolute; left: 0; right: 0; top: 35%;
+    z-index: 6; text-align: center; pointer-events: none;
+  }
+  .judge-text {
+    font-family: "Bungee", "Noto Sans TC", sans-serif;
+    font-size: clamp(36px, 7vw, 56px);
+    letter-spacing: .02em;
+    opacity: 0;
+    text-shadow: 0 3px 0 rgba(0,0,0,.45), 0 0 26px currentColor;
+  }
+  .judge-text.sick { color: #4de8ff; }
+  .judge-text.good { color: #2ee66b; }
+  .judge-text.bad { color: #ffb03a; }
+  .judge-text.miss { color: #ff5a5a; }
+  .judge-text.show { animation: judge-in .5s ease-out forwards; }
+  @keyframes judge-in {
+    0% { opacity: 0; transform: scale(1.5) rotate(-3deg); }
+    18% { opacity: 1; transform: scale(1) rotate(-2deg); }
+    70% { opacity: 1; transform: scale(1.02) rotate(-2deg); }
+    100% { opacity: 0; transform: scale(1.02) translateY(-8px) rotate(-2deg); }
+  }
+  .judge-sub {
+    font-size: 14px; font-weight: 900; letter-spacing: .12em; color: #e8ecff;
+    text-shadow: 0 2px 0 rgba(0,0,0,.6);
+    height: 20px; margin-top: -4px; opacity: 0;
+  }
+  .judge-sub.show { animation: judge-sub-in .5s ease-out forwards; }
+  @keyframes judge-sub-in {
+    0% { opacity: 0; transform: translateY(6px); }
+    20% { opacity: 1; transform: translateY(0); }
+    75% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  .combo-text {
+    font-family: "Bungee", sans-serif;
+    font-size: clamp(26px, 5vw, 38px);
+    color: #fff;
+    text-shadow: 0 3px 0 rgba(0,0,0,.5), 0 0 18px rgba(255,210,63,.65);
+    opacity: 0; transition: opacity .15s;
+    margin-top: 2px;
+  }
+  .combo-text.on { opacity: 1; }
+  .combo-text small { font-size: .45em; letter-spacing: .22em; color: #ffd23f; display: block; margin-top: -4px; }
+  .combo-text.milestone { animation: combo-pop .45s ease-out; }
+  @keyframes combo-pop {
+    0% { transform: scale(1.55) rotate(-3deg); }
+    100% { transform: scale(1) rotate(0); }
+  }
+
+  /* ---------- Overlays ---------- */
+  .overlay {
+    position: absolute; inset: 0; z-index: 20;
+    display: grid; place-items: center;
+    padding: 18px;
+    background: rgba(5, 6, 15, .72);
+    backdrop-filter: blur(5px);
+    overflow-y: auto;
+  }
+  .overlay[hidden] { display: none; }
+  .card { text-align: center; max-width: 880px; width: 100%; margin: auto; }
+  .card .game-name {
+    font-family: "Bungee", "Noto Sans TC", sans-serif;
+    font-size: clamp(40px, 8vw, 64px);
+    line-height: 1.12; margin: 0;
+    background: linear-gradient(92deg, #ff4fa3, #ffd23f 38%, #2ee66b 68%, #35c4ff);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+    filter: drop-shadow(0 4px 0 rgba(0,0,0,.45));
+  }
+  .card .game-sub { margin: 8px 0 0; color: #c9cfea; font-size: 15px; font-weight: 700; letter-spacing: .14em; }
+  .card .desc { margin: 12px auto 0; max-width: 520px; color: #9aa3c7; font-size: 14.5px; line-height: 1.75; }
+
+  .song-cards {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
+    max-width: 820px; margin: 24px auto 0;
+  }
+  .song-card {
+    --card-accent: #ff4fa3;
+    position: relative;
+    text-align: left;
+    border: 2px solid rgba(255,255,255,.16);
+    background: rgba(13,16,36,.85);
+    border-radius: 20px;
+    padding: 18px 18px 15px;
+    color: #f2f4ff;
+    transition: border-color .15s, transform .15s, box-shadow .15s, background .15s;
+    overflow: hidden;
+  }
+  .song-card::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 6px;
+    background: var(--card-accent);
+    opacity: .55;
+  }
+  .song-card:hover { transform: translateY(-3px); border-color: rgba(255,255,255,.4); }
+  .song-card.selected {
+    border-color: var(--card-accent);
+    background: rgba(20, 24, 52, .95);
+    box-shadow: 0 0 30px -6px var(--card-accent), 0 16px 34px -14px rgba(0,0,0,.8);
+    transform: translateY(-3px);
+  }
+  .song-card.selected::before { opacity: 1; }
+  .song-card .genre { font-size: 11px; font-weight: 900; letter-spacing: .22em; color: var(--card-accent); }
+  .song-card .name { font-size: 25px; font-weight: 900; letter-spacing: .04em; margin-top: 4px; }
+  .song-card .tagline { font-size: 13px; color: #9aa3c7; margin-top: 5px; line-height: 1.55; min-height: 40px; }
+  .song-card .meta {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    margin-top: 10px; font-size: 12.5px; color: #c9cfea; font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .song-card .stars { color: #ffd23f; letter-spacing: .1em; }
+  .song-card .diff-label { color: #9aa3c7; }
+  .eq { display: none; align-items: flex-end; gap: 3px; height: 16px; margin-left: auto; }
+  .eq span { width: 4px; border-radius: 2px; background: var(--card-accent); height: 30%; }
+  .song-card.previewing .eq { display: flex; }
+  .song-card.previewing .eq span { animation: eq-bounce .5s ease-in-out infinite alternate; }
+  .eq span:nth-child(2) { animation-delay: .12s !important; }
+  .eq span:nth-child(3) { animation-delay: .24s !important; }
+  .eq span:nth-child(4) { animation-delay: .06s !important; }
+  @keyframes eq-bounce { from { height: 22%; } to { height: 100%; } }
+  .preview-label { display: none; font-size: 11.5px; color: var(--card-accent); font-weight: 900; letter-spacing: .14em; }
+  .song-card.previewing .preview-label { display: inline; }
+
+  .map-cards {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+    max-width: 430px; margin: 22px auto 0;
+  }
+  .map-card {
+    border: 1px solid var(--lane);
+    background: rgba(13,16,36,.8);
+    border-radius: 16px;
+    padding: 12px 6px 10px;
+    display: grid; justify-items: center; gap: 8px;
+    box-shadow: 0 0 18px -6px var(--lane);
+  }
+  .map-card[data-lane="0"] { --lane: #ff4fa3; }
+  .map-card[data-lane="1"] { --lane: #35c4ff; }
+  .map-card[data-lane="2"] { --lane: #2ee66b; }
+  .map-card[data-lane="3"] { --lane: #ff5a3c; }
+  .map-card svg { width: 50px; height: 50px; }
+  .map-card .arrow-shape { fill: var(--lane); stroke: #fff; stroke-width: 7; stroke-linejoin: round; }
+  .btn-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 24px; }
+  .btn {
+    border: none; border-radius: 999px;
+    padding: 14px 40px;
+    font-size: 18px; font-weight: 900; letter-spacing: .08em;
+    color: #14102b;
+    background: linear-gradient(92deg, #ffd23f, #ff9d3c);
+    box-shadow: 0 6px 0 #b95f16, 0 14px 30px -8px rgba(255,157,60,.7);
+    transition: transform .08s, box-shadow .08s;
+  }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 8px 0 #b95f16, 0 18px 34px -8px rgba(255,157,60,.8); }
+  .btn:active { transform: translateY(3px); box-shadow: 0 3px 0 #b95f16; }
+  .btn.ghost {
+    background: rgba(255,255,255,.08); color: #f2f4ff;
+    border: 1px solid rgba(255,255,255,.3);
+    box-shadow: none; font-size: 16px; padding: 13px 28px;
+  }
+  .btn.ghost:hover { background: rgba(255,255,255,.16); }
+  .countdown-num {
+    font-family: "Bungee", sans-serif;
+    font-size: clamp(90px, 22vw, 170px);
+    line-height: 1; color: #ffd23f;
+    text-shadow: 0 6px 0 rgba(0,0,0,.5), 0 0 60px rgba(255,210,63,.55);
+  }
+  .countdown-num.go { color: #2ee66b; text-shadow: 0 6px 0 rgba(0,0,0,.5), 0 0 60px rgba(46,230,107,.6); }
+  .countdown-num.tick { animation: count-in .62s ease-out; }
+  @keyframes count-in {
+    0% { transform: scale(1.7); opacity: 0; }
+    25% { transform: scale(1); opacity: 1; }
+    80% { transform: scale(.96); opacity: 1; }
+    100% { transform: scale(.92); opacity: .25; }
+  }
+  .countdown-hint { margin-top: 14px; color: #c9cfea; font-weight: 700; letter-spacing: .2em; font-size: 14px; }
+
+  .result-grade {
+    font-family: "Bungee", sans-serif;
+    font-size: clamp(84px, 18vw, 130px); line-height: 1;
+    color: #ffd23f;
+    text-shadow: 0 6px 0 rgba(0,0,0,.5), 0 0 56px rgba(255,210,63,.6);
+    animation: grade-in .55s cubic-bezier(.2,1.6,.4,1);
+  }
+  @keyframes grade-in { 0% { transform: scale(2.2) rotate(-8deg); opacity: 0; } 100% { transform: scale(1) rotate(-3deg); opacity: 1; } }
+  .result-title { font-size: 22px; font-weight: 900; margin: 6px 0 0; letter-spacing: .08em; }
+  .result-hold { margin: 8px 0 0; color: #9aa3c7; font-size: 14px; font-weight: 700; }
+  .result-hold b { color: #4de8ff; }
+  .result-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+    max-width: 480px; margin: 20px auto 0;
+  }
+  .result-cell {
+    background: rgba(13,16,36,.85);
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 14px; padding: 12px 6px;
+  }
+  .result-cell .label { font-size: 11px; color: #9aa3c7; letter-spacing: .16em; }
+  .result-cell .value { font-family: "Bungee", sans-serif; font-size: 22px; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .result-counts { max-width: 480px; margin: 12px auto 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .pause-title { font-family: "Bungee", "Noto Sans TC", sans-serif; font-size: clamp(36px, 8vw, 52px); margin: 0; letter-spacing: .06em; }
+
+  .footer-hint {
+    position: relative; z-index: 5;
+    text-align: center;
+    padding: 6px 16px 12px;
+    color: #79819f; font-size: 13px; letter-spacing: .05em;
+  }
+  .footer-hint .kbd { min-width: 26px; height: 26px; font-size: 12.5px; border-radius: 6px; margin: 0 1px; }
+  .footer-hint b { color: #ffd23f; }
+  .touch-hint { display: none; }
+
+  @media (max-width: 960px) {
+    .stage { grid-template-columns: minmax(0, 640px); }
+    .panel { display: none; }
+  }
+  @media (max-width: 700px) {
+    .song-cards { grid-template-columns: 1fr; gap: 10px; max-width: 460px; margin-top: 18px; }
+    .song-card { padding: 13px 16px 11px; }
+    .song-card .name { font-size: 21px; display: inline-block; margin-left: 10px; vertical-align: middle; }
+    .song-card .genre { vertical-align: middle; }
+    .song-card .tagline { min-height: 0; margin-top: 3px; }
+    .song-card .meta { margin-top: 7px; }
+  }
+  @media (max-width: 620px) {
+    .hud { gap: 10px; padding: 8px 12px 6px; }
+    .song-chip .sub { display: none; }
+    .song-chip .title { font-size: 15px; }
+    .hud-stats { gap: 12px; }
+    .stat .value { font-size: 16px; }
+    .stat.acc { display: none; }
+    .health-wrap { width: 92px; }
+    .progress-row { padding: 0 12px; }
+    .beat-dots { display: none; }
+    .stage { padding: 6px 8px 2px; }
+    .map-cards { gap: 7px; }
+    .map-card svg { width: 42px; height: 42px; }
+    .footer-hint .keys-hint { display: none; }
+    .touch-hint { display: inline; }
+    .result-cell .value { font-size: 18px; }
+    .judge-zone { top: 38%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .judge-text.show, .judge-sub.show, .countdown-num.tick, .result-grade,
+    .combo-text.milestone, .song-card.previewing .eq span, .tail.holding::before,
+    .danger-vignette.on, .health-bar.low { animation-duration: .01s; animation-iteration-count: 1; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="beat-glow" aria-hidden="true"></div>
+  <div class="spot left" aria-hidden="true"></div>
+  <div class="spot right" aria-hidden="true"></div>
+
+  <header class="hud">
+    <div class="song-chip">
+      <div class="title" id="hud-song-title">霓虹心跳</div>
+      <div class="sub" id="hud-song-sub">BPM 128 · 標準</div>
+    </div>
+    <div class="hud-stats">
+      <div class="stat">
+        <div class="label">分數</div>
+        <div class="value" id="hud-score">0</div>
+      </div>
+      <div class="stat acc">
+        <div class="label">準確率</div>
+        <div class="value" id="hud-acc">—</div>
+      </div>
+      <div class="health-wrap">
+        <div class="label"><span>生命</span><span id="hud-health-num">50%</span></div>
+        <div class="health-bar" role="progressbar" aria-label="生命值" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" id="health-bar">
+          <div class="health-fill" id="health-fill"></div>
+        </div>
+      </div>
+      <button class="icon-btn" id="sound-btn" type="button" aria-label="聲音開關" aria-pressed="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"></path>
+          <path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7"></path>
+          <path class="waves" d="M18.4 5.6a9 9 0 0 1 0 12.8"></path>
+          <line class="off-line" x1="16" y1="9" x2="22" y2="15"></line>
+          <line class="off-line" x1="22" y1="9" x2="16" y2="15"></line>
+        </svg>
+      </button>
+      <button class="icon-btn" id="pause-btn" type="button" aria-label="暫停" hidden>
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <rect x="6" y="4" width="4.5" height="16" rx="1.2"></rect>
+          <rect x="13.5" y="4" width="4.5" height="16" rx="1.2"></rect>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="progress-row">
+    <div class="beat-dots" id="beat-dots" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+    <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+    <div class="time-label" id="time-label">0:00 / 1:02</div>
+  </div>
+
+  <main class="stage" id="stage">
+    <aside class="panel" aria-label="判定統計">
+      <h2>判定統計</h2>
+      <div class="count-row"><span class="tag sick">SICK!!</span><b id="count-sick">0</b></div>
+      <div class="count-row"><span class="tag good">GOOD</span><b id="count-good">0</b></div>
+      <div class="count-row"><span class="tag bad">BAD</span><b id="count-bad">0</b></div>
+      <div class="count-row"><span class="tag miss">MISS</span><b id="count-miss">0</b></div>
+      <div class="count-row"><span class="tag miss">BREAK</span><b id="count-break">0</b></div>
+      <div class="count-row" style="border-top:1px solid rgba(255,255,255,.12); margin-top:6px; padding-top:10px;">
+        <span>最大連擊</span><b id="count-maxcombo">0</b>
+      </div>
+      <p class="note-text">判定下方會顯示<b>太早／太晚幾毫秒</b>，跟著調整手感。畫面會跟著鼓點一起震動。</p>
+    </aside>
+
+    <section class="lanes-wrap" id="lanes-wrap" aria-label="遊戲跑道">
+      <div class="lanes" id="lanes"></div>
+      <div class="danger-vignette" id="danger-vignette" aria-hidden="true"></div>
+      <div class="judge-zone" aria-live="polite">
+        <div class="judge-text" id="judge-text"></div>
+        <div class="judge-sub" id="judge-sub"></div>
+        <div class="combo-text" id="combo-text"><span id="combo-num">0</span><small>COMBO</small></div>
+      </div>
+    </section>
+
+    <aside class="panel" aria-label="按鍵對照">
+      <h2>按鍵對照</h2>
+      <div class="key-guide" id="key-guide"></div>
+      <p class="note-text">左手負責 A、S，右手負責方向鍵上、右。<b>長鍵</b>要按住不放直到尾巴結束，中途放開太久會斷鍵。Esc 或 P 暫停。</p>
+    </aside>
+  </main>
+
+  <footer class="footer-hint">
+    <span class="keys-hint">
+      <span class="kbd">A</span> <span class="kbd">S</span> <span class="kbd">↑</span> <span class="kbd">→</span>
+      &nbsp;箭頭重疊時按下 · <b>長鍵按住不放</b> · Esc 暫停
+    </span>
+    <span class="touch-hint">點按跑道打擊 · <b>長鍵按住不放</b>直到尾巴結束</span>
+  </footer>
+
+  <!-- Menu -->
+  <div class="overlay" id="menu-overlay">
+    <div class="card">
+      <h1 class="game-name">霓虹節奏</h1>
+      <p class="game-sub">選一首歌 · 點卡片可以試聽</p>
+      <div class="song-cards" id="song-cards"></div>
+      <div class="map-cards" id="map-cards"></div>
+      <div class="btn-row">
+        <button class="btn" id="start-btn" type="button">開始演出</button>
+      </div>
+      <p class="desc" style="margin-top:14px; font-size:13px;">開始前會倒數 3 · 2 · 1。箭頭往上跑，在重疊瞬間按下；拖著尾巴的是長鍵，要按住不放。手機可直接點按跑道。</p>
+    </div>
+  </div>
+
+  <!-- Countdown -->
+  <div class="overlay" id="countdown-overlay" hidden style="background:rgba(5,6,15,.45);">
+    <div class="card">
+      <div class="countdown-num" id="countdown-num">3</div>
+      <div class="countdown-hint">準備好你的手指</div>
+    </div>
+  </div>
+
+  <!-- Pause -->
+  <div class="overlay" id="pause-overlay" hidden>
+    <div class="card">
+      <h2 class="pause-title">暫停中</h2>
+      <div class="btn-row">
+        <button class="btn" id="resume-btn" type="button">繼續</button>
+        <button class="btn ghost" id="restart-btn" type="button">重新開始</button>
+        <button class="btn ghost" id="quit-btn" type="button">換一首歌</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Results / fail -->
+  <div class="overlay" id="result-overlay" hidden>
+    <div class="card">
+      <div class="result-grade" id="result-grade">S</div>
+      <p class="result-title" id="result-title">演出完成！</p>
+      <p class="result-hold" id="result-hold"></p>
+      <div class="result-grid">
+        <div class="result-cell"><div class="label">分數</div><div class="value" id="res-score">0</div></div>
+        <div class="result-cell"><div class="label">準確率</div><div class="value" id="res-acc">0%</div></div>
+        <div class="result-cell"><div class="label">最大連擊</div><div class="value" id="res-combo">0</div></div>
+      </div>
+      <div class="result-counts">
+        <div class="result-cell"><div class="label tag sick" style="font-family:Bungee,sans-serif;">SICK</div><div class="value" id="res-sick">0</div></div>
+        <div class="result-cell"><div class="label tag good" style="font-family:Bungee,sans-serif;">GOOD</div><div class="value" id="res-good">0</div></div>
+        <div class="result-cell"><div class="label tag bad" style="font-family:Bungee,sans-serif;">BAD</div><div class="value" id="res-bad">0</div></div>
+        <div class="result-cell"><div class="label tag miss" style="font-family:Bungee,sans-serif;">MISS</div><div class="value" id="res-miss">0</div></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn" id="again-btn" type="button">再玩一次</button>
+        <button class="btn ghost" id="result-menu-btn" type="button">換一首歌</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ===== Songs =====
+     Chart: each string is one bar of 8 eighth-note steps.
+     "." rest · "0" tap · "0+2" chord · "0h4" long note held for 4 steps
+     "0h4+3" long note + tap together. Lanes: 0=A 1=S 2=↑ 3=→
+     Music is synthesized live with WebAudio (drums / bass / pad / arp),
+     so the chart and the backing track share one audio clock.        */
+  var SONGS = [
+    {
+      title: "月光漫步", genre: "CHILL POP", tagline: "慢速長鍵，適合暖身與練手感",
+      bpm: 102, difficulty: "入門", stars: "★☆☆", style: "chill", travel: 1.7,
+      accent: "#38bdf8",
+      glow: ["rgba(56,89,199,.36)", "rgba(56,189,248,.20)", "rgba(167,139,250,.20)"],
+      progression: [ { root: 50, minor: true }, { root: 46 }, { root: 53 }, { root: 48 } ],
+      laneFreq: [293.66, 349.23, 440.0, 523.25],
+      missDamage: 3.0,
+      chart: [
+        "0h4 . . . 2 . . .",
+        "1 . . . 3h4 . . .",
+        "2 . 1 . 0h4 . . .",
+        ". . 3 . 2h4 . . .",
+        "1h6 . . . . . 3 .",
+        "2 . . 1 . . 0 .",
+        "3h4 . . . 1 . 2 .",
+        "0 . 1 . 2h4 . . .",
+        "3 . . . 1h4 . . .",
+        "0 . 2 . 3 . 1 .",
+        "2h6 . . . . . 0 .",
+        "1 . 3 . 2 . 0h2 .",
+        ". . 1 . 0h4 . . .",
+        "2 . . . 3h4 . . .",
+        "1 . 0 1 2 . 3 2",
+        "3 . 2 . 1h4 . . .",
+        "0 . 1 . 3h4 . . .",
+        "2h4 . . . 1 . 3 .",
+        "0 . 2 1 . 3 2 .",
+        "3 . 1 . 0h4 . . .",
+        ". 2 . . 1h4 . . .",
+        "3h6 . . . . . 2 .",
+        "0 1 2 . 3 2 1 .",
+        "2 . 1h4 . . . 0 .",
+        "0+2 . . . 1+3h4 . . .",
+        "2 . 3 . 1h4 . . .",
+        "0 1 2 3 2 1 0 .",
+        "1h8+2h8 . . . . . . ."
+      ]
+    },
+    {
+      title: "霓虹心跳", genre: "SYNTH POP", tagline: "經典四拍電子流行，越打越上癮",
+      bpm: 128, difficulty: "標準", stars: "★★☆", style: "pop", travel: 1.45,
+      accent: "#ff4fa3",
+      glow: ["rgba(124,77,255,.36)", "rgba(255,79,163,.22)", "rgba(53,196,255,.22)"],
+      progression: [ { root: 45, minor: true }, { root: 41 }, { root: 48 }, { root: 43 } ],
+      laneFreq: [440.0, 523.25, 659.25, 783.99],
+      missDamage: 3.4,
+      chart: [
+        "0 . . . 1 . . .",
+        "2 . . . 3h4 . . .",
+        "0 . 1 . 2 . 3 .",
+        "3 . 2 . 1h4 . . .",
+        "0 . 1 0 . 2 . 1",
+        "3 . 2 3 . 1 . 2",
+        "0 1 2 1 3 2 1 0",
+        "1 . 1 2 . 3h4 . .",
+        "0 . 0 1 . 2 3 .",
+        "2h4 . . . 1 . 0 1",
+        "3 2 1 2 0 1 2 3",
+        "2 . 1 . 0h4 . . .",
+        "1 . 3 . 1+3 . 2 .",
+        "0+3 . 2 . 1+2 . 3 .",
+        "0 1 0+2 1 3 2 1+3 2",
+        "3 . 2 1 0h4 . . .",
+        "1+3 . 0 . 0+2 . 3 .",
+        "1+2 . 3 . 0+3 . 1 .",
+        "0 0 1 1 2 2 3 3",
+        "3 2 1 0 0+2 . 1+3 .",
+        "0h6 . . . . . 1 .",
+        ". 3 . . 2h4 . . .",
+        "0 . 2 . 1 . 3 .",
+        "2 . . 3 . . 1h2 .",
+        "0+2 1 1+3 2 0+2 1 3 2",
+        "3 2 1+3 1 0 1 0+2 3",
+        "0 1 2 3 3 2 1 0",
+        "0+2 . 1+3 . 0h4 . . .",
+        "1 1 2 2 3 3 0+2 1+3",
+        "3h4 . . . 2 . 1 .",
+        "0 1 2 3 0+2 1+3 0+3 .",
+        "0h8+3h8 . . . . . . ."
+      ]
+    },
+    {
+      title: "電光狂飆", genre: "ELECTRO DRIVE", tagline: "高速連打加長鍵，手速全開",
+      bpm: 152, difficulty: "挑戰", stars: "★★★", style: "drive", travel: 1.25,
+      accent: "#ff5a3c",
+      glow: ["rgba(190,40,80,.38)", "rgba(255,90,60,.24)", "rgba(124,77,255,.26)"],
+      progression: [ { root: 50, minor: true }, { root: 46 }, { root: 53 }, { root: 45 } ],
+      laneFreq: [587.33, 698.46, 880.0, 1046.5],
+      missDamage: 2.8,
+      chart: [
+        "0 1 2 3 2 1 0 1",
+        "3 2 1 0 1h4 . . .",
+        "0 . 1 3 2 . 3 2",
+        "1 0 1 2 3h4 . . .",
+        "2 1 0 1 2 3 2 1",
+        "0+3 . 1+2 . 0+3 . 1+2 .",
+        "3 3 2 2 1 1 0 0",
+        "0h4 . . . 3h4 . . .",
+        "1 2 1 2 3 . 2 1",
+        "0 0 3 3 2 2 1 1",
+        "2h6 . . . . . 0+3 .",
+        "1 . 2 1 0 . 3 2",
+        "0+2 1 1+3 2 0+2 1 3 2",
+        "3 2 1+3 1 0 1 0+2 3",
+        "1h4 . . . 2h4 . . .",
+        "3 . 0 . 1 . 3 2",
+        "0 1 2 3 0+2 1+3 0+3 1+2",
+        "3 2 1 0 2 1 0 1",
+        "2 . 2 3 . 3 1 .",
+        "0 . 0 1 . 1 2h2 .",
+        "3 2 1 0 2 3 2 1",
+        "0+3 1 2 1 0+3 1 2 3",
+        "1 1 2 2 3 3 2 2",
+        "0h8+2 . . 3 . 1 . 2",
+        "1 2 3 2 1 0 1 2",
+        "3h4 . . . 0h4 . . .",
+        "1 2 3 2 1 . 2 3",
+        "0+2 . 1+3 . 0+2 . 1+3 .",
+        "0 1 2 3 3 2 1 0",
+        "2 3 0+2 3 1 2 1+3 2",
+        "3 3 2 1 0 1 2 3",
+        "0+3 . . 1+2 . . 0+3 .",
+        "1 2 3 1 2 3 0+2 1+3",
+        "3 2 1 0 1 2 3 2",
+        "0 1 2 3 0+2 1+3 0+2+3 .",
+        "0h8+3h8 . . . . . . ."
+      ]
+    }
+  ];
+
+  var LANE_KEYS = ["KeyA", "KeyS", "ArrowUp", "ArrowRight"];
+  var LANE_KEY_LABEL = ["A", "S", "↑", "→"];
+  var LANE_ROTATE = [-90, 180, 0, 90];
+  var LANE_COLORS = ["#ff4fa3", "#35c4ff", "#2ee66b", "#ff5a3c"];
+  var WINDOWS = [
+    { name: "SICK!!", cls: "sick", max: 0.050, score: 350 },
+    { name: "GOOD",   cls: "good", max: 0.100, score: 200 },
+    { name: "BAD",    cls: "bad",  max: 0.150, score: 100 }
+  ];
+  var MISS_AFTER = 0.160;
+  var HOLD_GRACE = 0.15;      // seconds you may let go of a long note
+  var HOLD_TICK_SCORE = 40;
+  var HOLD_DONE_SCORE = 150;
+  var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function arrowSVG(rotate) {
+    return '<svg viewBox="0 0 100 100" aria-hidden="true">' +
+      '<g transform="rotate(' + rotate + ' 50 50)">' +
+      '<path class="arrow-shape" d="M50 3 L97 50 L71 50 L71 97 L29 97 L29 50 L3 50 Z"/></g></svg>';
+  }
+  function fmtTime(s) {
+    s = Math.max(0, Math.floor(s));
+    return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
+  }
+  function songBeat(song) { return 60 / song.bpm; }
+  function songDuration(song) { return (song.chart.length + 1) * songBeat(song) * 4; }
+  function parseChart(song) {
+    var beat = songBeat(song), eighth = beat / 2, lead = beat * 4;
+    var out = [];
+    song.chart.forEach(function (bar, barIdx) {
+      bar.split(" ").forEach(function (token, stepIdx) {
+        if (token === ".") return;
+        var t = lead + (barIdx * 8 + stepIdx) * eighth;
+        token.split("+").forEach(function (part) {
+          var m = part.match(/^([0-3])(?:h(\d+))?$/);
+          if (!m) return;
+          var dur = m[2] ? parseInt(m[2], 10) * eighth : 0;
+          out.push({ time: t, end: t + dur, lane: parseInt(m[1], 10), isHold: dur > 0 });
+        });
+      });
+    });
+    out.sort(function (a, b) { return a.time - b.time || a.lane - b.lane; });
+    return out;
+  }
+
+  /* ===== DOM ===== */
+  var app = document.getElementById("app");
+  var lanesEl = document.getElementById("lanes");
+  var lanesWrap = document.getElementById("lanes-wrap");
+  var judgeText = document.getElementById("judge-text");
+  var judgeSub = document.getElementById("judge-sub");
+  var comboText = document.getElementById("combo-text");
+  var comboNum = document.getElementById("combo-num");
+  var hudScore = document.getElementById("hud-score");
+  var hudAcc = document.getElementById("hud-acc");
+  var hudSongTitle = document.getElementById("hud-song-title");
+  var hudSongSub = document.getElementById("hud-song-sub");
+  var healthFill = document.getElementById("health-fill");
+  var healthBar = document.getElementById("health-bar");
+  var hudHealthNum = document.getElementById("hud-health-num");
+  var progressFill = document.getElementById("progress-fill");
+  var timeLabel = document.getElementById("time-label");
+  var beatDots = document.getElementById("beat-dots").children;
+  var dangerVignette = document.getElementById("danger-vignette");
+  var pauseBtn = document.getElementById("pause-btn");
+  var soundBtn = document.getElementById("sound-btn");
+  var menuOverlay = document.getElementById("menu-overlay");
+  var countdownOverlay = document.getElementById("countdown-overlay");
+  var countdownNum = document.getElementById("countdown-num");
+  var pauseOverlay = document.getElementById("pause-overlay");
+  var resultOverlay = document.getElementById("result-overlay");
+
+  var laneEls = [], receptorEls = [];
+  for (var i = 0; i < 4; i++) {
+    var lane = document.createElement("div");
+    lane.className = "lane";
+    lane.setAttribute("data-lane", String(i));
+    lane.innerHTML =
+      '<div class="receptor">' + arrowSVG(LANE_ROTATE[i]) + '<span class="ring"></span></div>' +
+      '<div class="key-chip">' + LANE_KEY_LABEL[i] + "</div>";
+    lanesEl.appendChild(lane);
+    laneEls.push(lane);
+    receptorEls.push(lane.querySelector(".receptor"));
+  }
+
+  var mapCards = document.getElementById("map-cards");
+  var keyGuide = document.getElementById("key-guide");
+  var laneNames = ["左箭頭", "下箭頭", "上箭頭", "右箭頭"];
+  for (var j = 0; j < 4; j++) {
+    var card = document.createElement("div");
+    card.className = "map-card";
+    card.setAttribute("data-lane", String(j));
+    card.innerHTML = arrowSVG(LANE_ROTATE[j]) + '<span class="kbd">' + LANE_KEY_LABEL[j] + "</span>";
+    mapCards.appendChild(card);
+
+    var row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML = '<span class="arrow-ic">' + arrowSVG(LANE_ROTATE[j]) + "</span>" +
+      "<span>" + laneNames[j] + '</span><span class="kbd" style="margin-left:auto">' + LANE_KEY_LABEL[j] + "</span>";
+    var shape = row.querySelector(".arrow-shape");
+    shape.style.fill = LANE_COLORS[j];
+    shape.style.stroke = "#fff";
+    shape.style.strokeWidth = "7";
+    shape.style.strokeLinejoin = "round";
+    keyGuide.appendChild(row);
+  }
+
+  /* ===== State ===== */
+  var selectedIdx = 1;
+  var song = SONGS[selectedIdx];
+  var notes = [];
+  var songEnd = 60;
+  var holdsTotal = 0;
+  var state = "menu"; // menu | countdown | playing | paused | ended
+  var startCtxTime = 0, startPerf = 0, pausedPerfTotal = 0, pauseStartPerf = 0, frozenTime = 0;
+  var score = 0, combo = 0, maxCombo = 0, health = 50;
+  var counts = { sick: 0, good: 0, bad: 0, miss: 0, brk: 0 };
+  var judgedPoints = 0, judgedCount = 0;
+  var holdsDone = 0;
+  var lastBeat = -1;
+  var countdownTimers = [];
+  var pressCount = [0, 0, 0, 0];
+  var pressStartGame = [-999, -999, -999, -999];
+  var kick = 0, missAmp = 0, currentPulse = 0;
+
+  function buildChart() {
+    notes.forEach(function (n) {
+      if (n.el) n.el.remove();
+      if (n.tailEl) n.tailEl.remove();
+    });
+    notes = parseChart(song);
+    holdsTotal = 0;
+    notes.forEach(function (n) {
+      n.state = "pending";
+      n.releasedAt = null;
+      n.nextTick = 0;
+      if (n.isHold) {
+        holdsTotal++;
+        var tail = document.createElement("div");
+        tail.className = "tail";
+        laneEls[n.lane].appendChild(tail);
+        n.tailEl = tail;
+      } else {
+        n.tailEl = null;
+      }
+      var el = document.createElement("div");
+      el.className = "note";
+      el.innerHTML = arrowSVG(LANE_ROTATE[n.lane]);
+      laneEls[n.lane].appendChild(el);
+      n.el = el;
+    });
+    var lastEnd = notes.length ? notes[notes.length - 1].end : 0;
+    songEnd = lastEnd + Math.min(songBeat(song) * 4, 1.6);
+    hudSongTitle.textContent = song.title;
+    hudSongSub.textContent = "BPM " + song.bpm + " · " + song.difficulty;
+    app.style.setProperty("--glow1", song.glow[0]);
+    app.style.setProperty("--glow2", song.glow[1]);
+    app.style.setProperty("--glow3", song.glow[2]);
+    timeLabel.textContent = "0:00 / " + fmtTime(songEnd);
+    measure();
+  }
+
+  /* ===== Layout metrics ===== */
+  var receptorY = 58, speed = 420, noteSize = 92;
+  function measure() {
+    var rect = lanesWrap.getBoundingClientRect();
+    if (!rect.width) return;
+    var laneW = rect.width / 4;
+    noteSize = Math.max(56, Math.min(112, laneW * 0.94));
+    lanesEl.style.setProperty("--note-size", noteSize + "px");
+    receptorY = 12 + noteSize / 2;
+    speed = (rect.height - receptorY + 100) / song.travel;
+  }
+  window.addEventListener("resize", measure);
+
+  /* ===== Audio engine ===== */
+  var audioCtx = null, masterGain = null, musicGain = null, previewGain = null, sfxGain = null;
+  var noiseBuffer = null, soundOn = true;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC();
+      var comp = audioCtx.createDynamicsCompressor();
+      comp.threshold.value = -14;
+      comp.ratio.value = 6;
+      comp.connect(audioCtx.destination);
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = soundOn ? 0.92 : 0;
+      masterGain.connect(comp);
+      musicGain = audioCtx.createGain(); musicGain.connect(masterGain);
+      previewGain = audioCtx.createGain(); previewGain.gain.value = 0.62; previewGain.connect(masterGain);
+      sfxGain = audioCtx.createGain(); sfxGain.connect(masterGain);
+      noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.6, audioCtx.sampleRate);
+      var data = noiseBuffer.getChannelData(0);
+      for (var k = 0; k < data.length; k++) data[k] = Math.random() * 2 - 1;
+    }
+    return audioCtx;
+  }
+  function resumeAudio() {
+    ensureAudio();
+    if (audioCtx && audioCtx.state === "suspended") return audioCtx.resume();
+    return Promise.resolve();
+  }
+  function midiFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+  function envGain(dest, t, peak, attack, decay) {
+    var g = audioCtx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(peak, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+    g.connect(dest);
+    return g;
+  }
+  function tone(dest, t, freq, type, peak, decay, glideTo, filterFreq) {
+    var osc = audioCtx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (glideTo) osc.frequency.exponentialRampToValueAtTime(glideTo, t + decay);
+    var g = envGain(dest, t, peak, 0.006, decay);
+    if (filterFreq) {
+      var f = audioCtx.createBiquadFilter();
+      f.type = "lowpass"; f.frequency.value = filterFreq;
+      osc.connect(f); f.connect(g);
+    } else {
+      osc.connect(g);
+    }
+    osc.start(t); osc.stop(t + decay + 0.05);
+  }
+  function noiseHit(dest, t, peak, decay, filterType, filterFreq, q) {
+    var src = audioCtx.createBufferSource();
+    src.buffer = noiseBuffer;
+    src.loop = true;
+    var f = audioCtx.createBiquadFilter();
+    f.type = filterType; f.frequency.value = filterFreq; f.Q.value = q || 0.8;
+    var g = envGain(dest, t, peak, 0.003, decay);
+    src.connect(f); f.connect(g);
+    src.start(t); src.stop(t + decay + 0.05);
+  }
+
+  /* --- instruments --- */
+  function kickDrum(dest, t, vol) { tone(dest, t, 155, "sine", 0.85 * vol, 0.24, 44); }
+  function snare(dest, t, vol) {
+    noiseHit(dest, t, 0.34 * vol, 0.13, "bandpass", 1900, 0.7);
+    tone(dest, t, 196, "triangle", 0.16 * vol, 0.08);
+  }
+  function hat(dest, t, vol, open) {
+    noiseHit(dest, t, (open ? 0.16 : 0.11) * vol, open ? 0.22 : 0.045, "highpass", 7200);
+  }
+  function bassNote(dest, t, midi, dur, vol, type) {
+    var osc = audioCtx.createOscillator();
+    osc.type = type || "sawtooth";
+    osc.frequency.value = midiFreq(midi);
+    var f = audioCtx.createBiquadFilter();
+    f.type = "lowpass"; f.frequency.setValueAtTime(760, t);
+    f.frequency.exponentialRampToValueAtTime(240, t + dur);
+    var g = audioCtx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.24 * vol, t + 0.01);
+    g.gain.setValueAtTime(0.24 * vol, t + Math.max(0.01, dur - 0.04));
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    osc.connect(f); f.connect(g); g.connect(dest);
+    osc.start(t); osc.stop(t + dur + 0.03);
+  }
+  function padChord(dest, t, chord, dur, vol, attack) {
+    var intervals = chord.minor ? [0, 3, 7] : [0, 4, 7];
+    intervals.forEach(function (iv) {
+      [-6, 6].forEach(function (detune) {
+        var osc = audioCtx.createOscillator();
+        osc.type = "sawtooth";
+        osc.frequency.value = midiFreq(chord.root + 12 + iv);
+        osc.detune.value = detune;
+        var f = audioCtx.createBiquadFilter();
+        f.type = "lowpass"; f.frequency.value = 1050;
+        var g = audioCtx.createGain();
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(0.032 * vol, t + attack);
+        g.gain.setValueAtTime(0.032 * vol, t + Math.max(attack, dur - 0.25));
+        g.gain.linearRampToValueAtTime(0, t + dur);
+        osc.connect(f); f.connect(g); g.connect(dest);
+        osc.start(t); osc.stop(t + dur + 0.05);
+      });
+    });
+  }
+  function pluck(dest, t, midi, vol, type, decay) {
+    tone(dest, t, midiFreq(midi), type || "triangle", 0.09 * vol, decay || 0.22, null, 5200);
+    tone(dest, t, midiFreq(midi) * 2, "sine", 0.028 * vol, (decay || 0.22) * 0.7);
+  }
+  function stab(dest, t, chord, vol) {
+    var intervals = chord.minor ? [0, 3, 7] : [0, 4, 7];
+    intervals.forEach(function (iv) {
+      tone(dest, t, midiFreq(chord.root + 12 + iv), "sawtooth", 0.045 * vol, 0.16, null, 2600);
+    });
+  }
+
+  /* One 16th-note step of the backing track. bar 0 = intro, bars 1..N = chart, N+1 = outro. */
+  function scheduleStep(sng, bar, s, t, dest, vol) {
+    var beat = songBeat(sng), stepDur = beat / 4, barDur = beat * 4;
+    var chartBars = sng.chart.length;
+    var isIntro = bar === 0;
+    var isOutro = bar > chartBars;
+    var chord = isOutro ? sng.progression[0] : sng.progression[bar % 4];
+    var intervals = chord.minor ? [0, 3, 7, 12] : [0, 4, 7, 12];
+    var style = sng.style;
+
+    if (s === 0) {
+      padChord(dest, t, chord, barDur * (isOutro ? 1.4 : 1.02), vol, style === "chill" ? 0.35 : 0.08);
+    }
+    if (isOutro) {
+      if (s === 0) { kickDrum(dest, t, vol * 0.8); pluck(dest, t, chord.root + 24, vol, "triangle", 0.9); }
+      if (s === 4) pluck(dest, t, chord.root + 24 + intervals[1], vol * 0.8, "triangle", 0.8);
+      if (s === 8) pluck(dest, t, chord.root + 24 + intervals[2], vol * 0.8, "triangle", 1.0);
+      return;
+    }
+
+    /* drums */
+    if (style === "chill") {
+      if (s === 0 || s === 8) kickDrum(dest, t, vol * 0.75);
+      if (s === 10 && !isIntro) kickDrum(dest, t, vol * 0.4);
+      if ((s === 4 || s === 12) && !isIntro) snare(dest, t, vol * 0.55);
+      if (s % 2 === 0) hat(dest, t, vol * (s % 4 === 2 ? 0.8 : 0.45), false);
+    } else if (style === "pop") {
+      if (s % 4 === 0 && !(isIntro && s < 8)) kickDrum(dest, t, vol);
+      if ((s === 4 || s === 12) && !isIntro) snare(dest, t, vol);
+      if (s % 4 === 2) hat(dest, t, vol, true);
+      else if (s % 2 === 0) hat(dest, t, vol * 0.4, false);
+      else if (!isIntro) hat(dest, t, vol * 0.22, false);
+    } else { /* drive */
+      if (s % 4 === 0) kickDrum(dest, t, vol);
+      if (s === 14 && !isIntro) kickDrum(dest, t, vol * 0.7);
+      if ((s === 4 || s === 12) && !isIntro) snare(dest, t, vol * 1.05);
+      hat(dest, t, vol * (s % 4 === 2 ? 0.95 : s % 2 === 0 ? 0.5 : 0.34), s % 4 === 2);
+    }
+
+    /* bass */
+    if (style === "chill") {
+      if (s === 0) bassNote(dest, t, chord.root, beat * 1.8, vol, "triangle");
+      if (s === 8 && !isIntro) bassNote(dest, t, chord.root + 7, beat * 1.4, vol * 0.85, "triangle");
+      if (s === 12 && !isIntro) bassNote(dest, t, chord.root + 12, beat * 0.9, vol * 0.7, "triangle");
+    } else if (style === "pop") {
+      var popBass = [0, null, 0, null, 12, null, 0, null, 0, null, 0, null, 7, null, 12, null];
+      if (popBass[s] !== null && !(isIntro && s < 8)) {
+        bassNote(dest, t, chord.root + popBass[s], stepDur * 1.8, vol, "sawtooth");
+      }
+    } else {
+      var driveBass = [0, 0, 12, 0, 0, 0, 12, 0, 0, 0, 12, 0, 10, 0, 12, 15];
+      if (!isIntro || s >= 8) {
+        bassNote(dest, t, chord.root + driveBass[s], stepDur * 0.95, vol * 0.92, "square");
+      }
+      if ((s === 2 || s === 6 || s === 10 || s === 14) && !isIntro) stab(dest, t, chord, vol * 0.8);
+    }
+
+    /* arp / plucks */
+    if (isIntro) return;
+    if (style === "chill") {
+      var chillArp = [2, null, 1, null, 3, null, 2, null, 1, null, 2, null, 3, null, 2, 1];
+      if (chillArp[s] !== null) {
+        pluck(dest, t, chord.root + 12 + intervals[chillArp[s]], vol * 0.85, "triangle", 0.5);
+      }
+    } else if (style === "pop") {
+      var popArp = [0, 1, 2, 1, 3, 2, 1, 2];
+      pluck(dest, t, chord.root + 24 + intervals[popArp[s % 8]], vol * 0.62, "square", 0.16);
+    } else {
+      var driveArp = [0, 2, 1, 3, 2, 1, 3, 2];
+      tone(dest, t, midiFreq(chord.root + 24 + intervals[driveArp[s % 8]]),
+        "sawtooth", 0.04 * vol, 0.13, null, 3400);
+    }
+  }
+
+  /* --- music scheduler (game) --- */
+  var musicTimer = null, musicStep = 0, musicNextTime = 0;
+  function startMusic() {
+    stopMusicTimer();
+    if (!audioCtx) return;
+    musicGain.gain.cancelScheduledValues(audioCtx.currentTime);
+    musicGain.gain.setValueAtTime(1, audioCtx.currentTime);
+    musicStep = 0;
+    musicNextTime = startCtxTime;
+    var totalSteps = (song.chart.length + 2) * 16;
+    var stepDur = songBeat(song) / 4;
+    musicTimer = setInterval(function () {
+      if (!audioCtx) return;
+      while (musicStep < totalSteps && musicNextTime < audioCtx.currentTime + 0.16) {
+        scheduleStep(song, Math.floor(musicStep / 16), musicStep % 16, musicNextTime, musicGain, 1);
+        musicStep++;
+        musicNextTime += stepDur;
+      }
+      if (musicStep >= totalSteps) stopMusicTimer();
+    }, 25);
+  }
+  function stopMusicTimer() {
+    if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+  }
+  function stopMusic(dip) {
+    stopMusicTimer();
+    if (dip && audioCtx && musicGain) {
+      var t = audioCtx.currentTime;
+      musicGain.gain.cancelScheduledValues(t);
+      musicGain.gain.setValueAtTime(musicGain.gain.value, t);
+      musicGain.gain.linearRampToValueAtTime(0, t + 0.09);
+    }
+  }
+
+  /* --- preview scheduler (menu) --- */
+  var previewTimer = null, previewStep = 0, previewNextTime = 0, previewStartCtx = 0, previewSong = null;
+  var songCardEls = [];
+  function startPreview(sng) {
+    stopPreview(true);
+    if (!audioCtx) return;
+    previewSong = sng;
+    previewGain.gain.cancelScheduledValues(audioCtx.currentTime);
+    previewGain.gain.setValueAtTime(0.62, audioCtx.currentTime);
+    previewStep = 0;
+    previewStartCtx = audioCtx.currentTime + 0.07;
+    previewNextTime = previewStartCtx;
+    var stepDur = songBeat(sng) / 4;
+    previewTimer = setInterval(function () {
+      if (!audioCtx || previewSong !== sng) return;
+      while (previewNextTime < audioCtx.currentTime + 0.16) {
+        var bar = 1 + (Math.floor(previewStep / 16) % 4);
+        scheduleStep(sng, bar, previewStep % 16, previewNextTime, previewGain, 0.9);
+        previewStep++;
+        previewNextTime += stepDur;
+      }
+    }, 25);
+    refreshSongCards();
+  }
+  function stopPreview(immediate) {
+    if (previewTimer) { clearInterval(previewTimer); previewTimer = null; }
+    if (previewSong && audioCtx && previewGain) {
+      var t = audioCtx.currentTime;
+      previewGain.gain.cancelScheduledValues(t);
+      previewGain.gain.setValueAtTime(previewGain.gain.value, t);
+      previewGain.gain.linearRampToValueAtTime(0, t + (immediate ? 0.04 : 0.12));
+    }
+    previewSong = null;
+    refreshSongCards();
+  }
+
+  /* --- sound effects --- */
+  function playHit(laneIdx, quality) {
+    if (!audioCtx) return;
+    var t = audioCtx.currentTime;
+    var freq = song.laneFreq[laneIdx];
+    var vol = quality === "sick" ? 0.42 : quality === "good" ? 0.36 : 0.28;
+    tone(sfxGain, t, freq * 1.01, "triangle", vol, 0.34, freq, quality === "bad" ? 2400 : 4600);
+    tone(sfxGain, t, freq * 2, "sine", vol * 0.32, 0.2);
+    noiseHit(sfxGain, t, 0.1, 0.035, "highpass", 5200);
+    if (quality === "sick") tone(sfxGain, t + 0.02, freq * 3, "sine", 0.12, 0.26);
+  }
+  function playGhost() {
+    if (!audioCtx) return;
+    tone(sfxGain, audioCtx.currentTime, 210, "square", 0.045, 0.05, 150, 900);
+  }
+  function playMiss() {
+    if (!audioCtx) return;
+    var t = audioCtx.currentTime;
+    tone(sfxGain, t, 165, "sawtooth", 0.16, 0.26, 68, 700);
+    noiseHit(sfxGain, t, 0.12, 0.14, "lowpass", 520);
+  }
+  function playBreak() {
+    if (!audioCtx) return;
+    var t = audioCtx.currentTime;
+    tone(sfxGain, t, 520, "square", 0.13, 0.12, 390, 1600);
+    tone(sfxGain, t + 0.09, 390, "square", 0.13, 0.2, 240, 1400);
+  }
+  function playHoldTick(laneIdx) {
+    if (!audioCtx) return;
+    tone(sfxGain, audioCtx.currentTime, song.laneFreq[laneIdx] * 2, "sine", 0.07, 0.12);
+  }
+  function playHoldDone(laneIdx) {
+    if (!audioCtx) return;
+    var t = audioCtx.currentTime, f = song.laneFreq[laneIdx];
+    tone(sfxGain, t, f * 1.5, "triangle", 0.22, 0.3, null, 4600);
+    tone(sfxGain, t + 0.07, f * 2, "triangle", 0.22, 0.38, null, 5200);
+  }
+  function playBeep(final) {
+    if (!audioCtx) return;
+    tone(sfxGain, audioCtx.currentTime, final ? 1046.5 : 659.25, "sine", 0.3, final ? 0.5 : 0.24);
+    tone(sfxGain, audioCtx.currentTime, final ? 2093 : 1318.5, "sine", 0.08, 0.3);
+  }
+  function vibrate(ms) {
+    try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* ignore */ }
+  }
+
+  soundBtn.addEventListener("click", function () {
+    soundOn = !soundOn;
+    soundBtn.classList.toggle("muted", !soundOn);
+    soundBtn.setAttribute("aria-pressed", String(soundOn));
+    if (soundOn) resumeAudio();
+    if (audioCtx && masterGain) {
+      masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+      masterGain.gain.linearRampToValueAtTime(soundOn ? 0.92 : 0, audioCtx.currentTime + 0.06);
+    }
+  });
+
+  /* ===== Song select cards ===== */
+  var songCardsEl = document.getElementById("song-cards");
+  SONGS.forEach(function (sng, idx) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "song-card";
+    btn.style.setProperty("--card-accent", sng.accent);
+    btn.setAttribute("aria-pressed", "false");
+    btn.setAttribute("aria-label", "選擇歌曲 " + sng.title);
+    var noteCount = parseChart(sng).length;
+    btn.innerHTML =
+      '<span class="genre">' + sng.genre + '</span>' +
+      '<div class="name">' + sng.title + "</div>" +
+      '<div class="tagline">' + sng.tagline + "</div>" +
+      '<div class="meta"><span class="stars">' + sng.stars + '</span>' +
+      '<span class="diff-label">' + sng.difficulty + "</span>" +
+      "<span>BPM " + sng.bpm + "</span>" +
+      "<span>" + fmtTime(songDuration(sng)) + "</span>" +
+      "<span>" + noteCount + " 音符</span>" +
+      '<span class="preview-label">試聽中</span>' +
+      '<span class="eq" aria-hidden="true"><span></span><span></span><span></span><span></span></span></div>';
+    btn.addEventListener("click", function () { selectSong(idx, true); });
+    songCardsEl.appendChild(btn);
+    songCardEls.push(btn);
+  });
+  function refreshSongCards() {
+    songCardEls.forEach(function (el, idx) {
+      el.classList.toggle("selected", idx === selectedIdx);
+      el.classList.toggle("previewing", previewSong === SONGS[idx]);
+      el.setAttribute("aria-pressed", String(idx === selectedIdx));
+    });
+  }
+  function selectSong(idx, withPreview) {
+    var same = idx === selectedIdx;
+    selectedIdx = idx;
+    song = SONGS[idx];
+    buildChart();
+    resetGame();
+    refreshSongCards();
+    if (!withPreview) return;
+    if (same && previewSong === song) { stopPreview(false); return; }
+    resumeAudio().then(function () {
+      if (state === "menu") startPreview(song);
+    });
+  }
+
+  /* ===== Game clock ===== */
+  function gameTime() {
+    if (state === "paused") return frozenTime;
+    if (audioCtx) return audioCtx.currentTime - startCtxTime;
+    return (performance.now() - startPerf - pausedPerfTotal) / 1000;
+  }
+  function inputGameTime(eventTs) {
+    if (eventTs == null) return gameTime();
+    return (eventTs - startPerf - pausedPerfTotal) / 1000;
+  }
+
+  /* ===== HUD & feedback ===== */
+  function accuracy() {
+    if (judgedCount === 0) return null;
+    return (judgedPoints / (judgedCount * 350)) * 100;
+  }
+  function updateHUD() {
+    hudScore.textContent = score.toLocaleString("en-US");
+    var acc = accuracy();
+    hudAcc.textContent = acc === null ? "—" : acc.toFixed(1) + "%";
+    healthFill.style.width = health + "%";
+    hudHealthNum.textContent = Math.round(health) + "%";
+    healthBar.setAttribute("aria-valuenow", String(Math.round(health)));
+    healthBar.classList.toggle("low", health < 28 && state === "playing");
+    dangerVignette.classList.toggle("on", health < 28 && state === "playing");
+    document.getElementById("count-sick").textContent = counts.sick;
+    document.getElementById("count-good").textContent = counts.good;
+    document.getElementById("count-bad").textContent = counts.bad;
+    document.getElementById("count-miss").textContent = counts.miss;
+    document.getElementById("count-break").textContent = counts.brk;
+    document.getElementById("count-maxcombo").textContent = maxCombo;
+  }
+  function updateCombo() {
+    if (combo >= 2) {
+      comboNum.textContent = combo;
+      comboText.classList.add("on");
+    } else {
+      comboText.classList.remove("on");
+    }
+  }
+  function addCombo(n) {
+    combo += n;
+    if (combo > maxCombo) maxCombo = combo;
+    if (combo > 0 && combo % 25 === 0) {
+      comboText.classList.remove("milestone");
+      void comboText.offsetWidth;
+      comboText.classList.add("milestone");
+      kick = Math.min(1.2, kick + 0.55);
+      vibrate(14);
+    }
+    updateCombo();
+  }
+  function showJudge(name, cls, offsetSec) {
+    judgeText.textContent = name;
+    judgeText.className = "judge-text " + cls;
+    void judgeText.offsetWidth;
+    judgeText.classList.add("show");
+    if (offsetSec == null) {
+      judgeSub.textContent = "";
+      judgeSub.className = "judge-sub";
+    } else {
+      var ms = Math.round(Math.abs(offsetSec) * 1000);
+      judgeSub.textContent = ms <= 18 ? "完美 " + ms + "ms"
+        : (offsetSec < 0 ? "太早 " : "太晚 ") + ms + "ms";
+      judgeSub.className = "judge-sub";
+      void judgeSub.offsetWidth;
+      judgeSub.classList.add("show");
+    }
+    updateCombo();
+  }
+  function burst(laneIdx, big) {
+    var lane = laneEls[laneIdx];
+    var count = big ? 16 : 10;
+    for (var p = 0; p < count; p++) {
+      var s = document.createElement("span");
+      s.className = "particle";
+      var ang = (Math.PI * 2 * p) / count + Math.random() * 0.45;
+      var dist = (big ? 62 : 46) + Math.random() * (big ? 52 : 36);
+      var size = 7 + Math.random() * 7;
+      s.style.width = size + "px";
+      s.style.height = size + "px";
+      if (p % 4 === 0) s.style.background = "#fff";
+      s.style.left = "50%";
+      s.style.top = receptorY + "px";
+      s.style.setProperty("--dx", Math.cos(ang) * dist + "px");
+      s.style.setProperty("--dy", Math.sin(ang) * dist + "px");
+      lane.appendChild(s);
+      (function (node) { setTimeout(function () { node.remove(); }, 500); })(s);
+    }
+  }
+  function floater(laneIdx, text) {
+    var f = document.createElement("div");
+    f.className = "floater";
+    f.textContent = text;
+    f.style.top = (receptorY - noteSize * 0.72) + "px";
+    laneEls[laneIdx].appendChild(f);
+    setTimeout(function () { f.remove(); }, 740);
+  }
+  function popReceptor(laneIdx) {
+    var rec = receptorEls[laneIdx];
+    rec.classList.remove("pop");
+    void rec.offsetWidth;
+    rec.classList.add("pop");
+    var lane = laneEls[laneIdx];
+    lane.classList.remove("hit-flash");
+    void lane.offsetWidth;
+    lane.classList.add("hit-flash");
+  }
+  function refreshLaneHolding() {
+    for (var l = 0; l < 4; l++) {
+      var holding = notes.some(function (n) { return n.lane === l && n.state === "holding"; });
+      laneEls[l].classList.toggle("holding", holding);
+    }
+  }
+
+  function resetGame() {
+    score = 0; combo = 0; maxCombo = 0; health = 50;
+    counts = { sick: 0, good: 0, bad: 0, miss: 0, brk: 0 };
+    judgedPoints = 0; judgedCount = 0; holdsDone = 0; lastBeat = -1;
+    kick = 0; missAmp = 0;
+    notes.forEach(function (n) {
+      n.state = "pending";
+      n.releasedAt = null;
+      n.el.className = "note";
+      n.el.style.visibility = "hidden";
+      if (n.tailEl) {
+        n.tailEl.className = "tail";
+        n.tailEl.style.visibility = "hidden";
+      }
+    });
+    laneEls.forEach(function (l) { l.classList.remove("pressed", "holding", "hit-flash"); });
+    pressCount = [0, 0, 0, 0];
+    judgeText.className = "judge-text";
+    judgeText.textContent = "";
+    judgeSub.className = "judge-sub";
+    judgeSub.textContent = "";
+    comboText.classList.remove("on");
+    progressFill.style.width = "0%";
+    timeLabel.textContent = "0:00 / " + fmtTime(songEnd);
+    for (var k = 0; k < beatDots.length; k++) beatDots[k].classList.remove("on");
+    updateHUD();
+  }
+
+  /* ===== Judging ===== */
+  function judgeNote(note, offset) {
+    var win = WINDOWS[2];
+    for (var w = 0; w < WINDOWS.length; w++) {
+      if (Math.abs(offset) <= WINDOWS[w].max) { win = WINDOWS[w]; break; }
+    }
+    score += win.score;
+    counts[win.cls] += 1;
+    judgedPoints += win.score;
+    judgedCount += 1;
+    health = Math.min(100, health + (win.cls === "bad" ? 0.6 : 1.3));
+    addCombo(1);
+    playHit(note.lane, win.cls);
+    popReceptor(note.lane);
+    burst(note.lane, win.cls === "sick");
+    floater(note.lane, "+" + win.score);
+    kick = Math.min(1.2, kick + (win.cls === "sick" ? 0.5 : win.cls === "good" ? 0.3 : 0.14));
+    showJudge(win.name, win.cls, offset);
+    if (note.isHold) {
+      note.state = "holding";
+      note.releasedAt = null;
+      var eighth = songBeat(song) / 2;
+      note.nextTick = note.time + eighth;
+      var t = gameTime();
+      while (note.nextTick <= t) note.nextTick += eighth;
+      note.el.style.visibility = "hidden";
+      if (note.tailEl) note.tailEl.classList.add("holding");
+      refreshLaneHolding();
+    } else {
+      note.state = "hit";
+      note.el.style.visibility = "hidden";
+    }
+    updateHUD();
+  }
+
+  function pressLane(laneIdx, eventTs) {
+    pressCount[laneIdx]++;
+    laneEls[laneIdx].classList.add("pressed");
+    if (pressCount[laneIdx] > 1) return;
+    if (state !== "playing") { pressStartGame[laneIdx] = -999; return; }
+    var t = inputGameTime(eventTs);
+    /* guard against clock skew between event stamps and the audio clock */
+    var now = gameTime();
+    if (Math.abs(t - now) > 0.25) t = now;
+    pressStartGame[laneIdx] = t;
+
+    var best = null, bestAbs = Infinity;
+    for (var n = 0; n < notes.length; n++) {
+      var note = notes[n];
+      if (note.time - t > 0.2) break;
+      if (note.lane !== laneIdx || note.state !== "pending") continue;
+      var d = Math.abs(note.time - t);
+      if (d < bestAbs) { bestAbs = d; best = note; }
+    }
+    if (best && bestAbs <= WINDOWS[2].max) {
+      judgeNote(best, t - best.time);
+      return;
+    }
+    /* re-grabbing a long note inside the grace window */
+    var holding = null;
+    for (var m = 0; m < notes.length; m++) {
+      if (notes[m].lane === laneIdx && notes[m].state === "holding") { holding = notes[m]; break; }
+    }
+    if (holding) {
+      holding.releasedAt = null;
+      popReceptor(laneIdx);
+      playHoldTick(laneIdx);
+      floater(laneIdx, "接住!");
+      return;
+    }
+    /* ghost tap: feedback, no penalty */
+    var rec = receptorEls[laneIdx];
+    rec.classList.remove("ghost-pop");
+    void rec.offsetWidth;
+    rec.classList.add("ghost-pop");
+    playGhost();
+  }
+
+  function releaseLane(laneIdx) {
+    if (pressCount[laneIdx] > 0) pressCount[laneIdx]--;
+    if (pressCount[laneIdx] > 0) return;
+    laneEls[laneIdx].classList.remove("pressed");
+    if (state !== "playing") return;
+    var t = gameTime();
+    notes.forEach(function (n) {
+      if (n.lane === laneIdx && n.state === "holding" && n.releasedAt === null) {
+        n.releasedAt = t;
+      }
+    });
+  }
+  function releaseAllLanes() {
+    for (var l = 0; l < 4; l++) {
+      pressCount[l] = 0;
+      laneEls[l].classList.remove("pressed");
+    }
+  }
+
+  function missNote(note) {
+    note.state = "missed";
+    note.el.classList.add("missed");
+    if (note.tailEl) note.tailEl.classList.add("missed");
+    combo = 0;
+    counts.miss += 1;
+    judgedCount += 1;
+    health = Math.max(0, health - song.missDamage);
+    missAmp = 1;
+    playMiss();
+    vibrate(38);
+    showJudge("MISS", "miss", null);
+    updateHUD();
+    if (health <= 0) finishGame(false);
+  }
+
+  function breakHold(note) {
+    note.state = "broken";
+    if (note.tailEl) {
+      note.tailEl.classList.remove("holding");
+      note.tailEl.classList.add("broken");
+    }
+    combo = 0;
+    counts.brk += 1;
+    health = Math.max(0, health - 3);
+    missAmp = 0.75;
+    playBreak();
+    vibrate(30);
+    showJudge("BREAK", "miss", null);
+    judgeSub.textContent = "長鍵斷了";
+    judgeSub.className = "judge-sub";
+    void judgeSub.offsetWidth;
+    judgeSub.classList.add("show");
+    refreshLaneHolding();
+    updateHUD();
+    if (health <= 0) finishGame(false);
+  }
+
+  function completeHold(note) {
+    note.state = "done";
+    holdsDone += 1;
+    score += HOLD_DONE_SCORE;
+    health = Math.min(100, health + 1);
+    addCombo(1);
+    if (note.tailEl) {
+      note.tailEl.classList.remove("holding");
+      note.tailEl.style.visibility = "hidden";
+    }
+    note.el.style.visibility = "hidden";
+    popReceptor(note.lane);
+    burst(note.lane, true);
+    floater(note.lane, "長鍵完成 +" + HOLD_DONE_SCORE);
+    kick = Math.min(1.2, kick + 0.45);
+    playHoldDone(note.lane);
+    vibrate(12);
+    refreshLaneHolding();
+    updateHUD();
+  }
+
+  function tickHold(note) {
+    score += HOLD_TICK_SCORE;
+    health = Math.min(100, health + 0.12);
+    addCombo(1);
+    playHoldTick(note.lane);
+    /* small spark stream while holding */
+    var s = document.createElement("span");
+    s.className = "particle";
+    var ang = Math.random() * Math.PI * 2;
+    var dist = 30 + Math.random() * 26;
+    s.style.left = "50%";
+    s.style.top = receptorY + "px";
+    s.style.setProperty("--dx", Math.cos(ang) * dist + "px");
+    s.style.setProperty("--dy", Math.sin(ang) * dist + "px");
+    laneEls[note.lane].appendChild(s);
+    setTimeout(function () { s.remove(); }, 500);
+    updateHUD();
+  }
+
+  /* ===== Main loop ===== */
+  var lastFrameTs = performance.now();
+  function loop(frameTs) {
+    requestAnimationFrame(loop);
+    var dt = Math.max(0, Math.min(0.05, (frameTs - lastFrameTs) / 1000));
+    lastFrameTs = frameTs;
+
+    /* --- beat pulse: the whole screen thumps with the music --- */
+    var pulse = 0;
+    if (state === "playing" || state === "paused") {
+      var gt = gameTime();
+      if (gt >= 0) {
+        var beatFloat = gt / songBeat(song);
+        var phase = beatFloat - Math.floor(beatFloat);
+        var amp = Math.floor(beatFloat) % 4 === 0 ? 1 : 0.52;
+        pulse = Math.pow(1 - phase, 2.4) * amp;
+      }
+    } else if (previewSong && audioCtx) {
+      var pt = audioCtx.currentTime - previewStartCtx;
+      if (pt >= 0) {
+        var pBeat = pt / songBeat(previewSong);
+        var pPhase = pBeat - Math.floor(pBeat);
+        var pAmp = Math.floor(pBeat) % 4 === 0 ? 1 : 0.52;
+        pulse = Math.pow(1 - pPhase, 2.4) * pAmp * 0.8;
+      }
+    }
+    currentPulse = pulse;
+    kick *= Math.exp(-dt * 9);
+    missAmp *= Math.exp(-dt * 6.5);
+    var rm = reducedMotion ? 0.25 : 1;
+    var scale = 1 + (pulse * 0.0068 + kick * 0.005) * rm;
+    var ty = (pulse * 2.6 + kick * 1.6) * rm;
+    var tx = Math.sin(frameTs / 15) * 5.5 * missAmp * rm;
+    if (pulse > 0.002 || kick > 0.002 || missAmp > 0.002) {
+      app.style.transform = "translate(" + tx.toFixed(2) + "px," + ty.toFixed(2) + "px) scale(" + scale.toFixed(4) + ")";
+    } else if (app.style.transform) {
+      app.style.transform = "";
+    }
+    app.style.setProperty("--beat", Math.min(1, pulse + kick * 0.55).toFixed(3));
+
+    if (state !== "playing") return;
+    var t = gameTime();
+    var eighth = songBeat(song) / 2;
+
+    var beatIdx = Math.floor(t / songBeat(song));
+    if (beatIdx !== lastBeat && t >= 0) {
+      lastBeat = beatIdx;
+      for (var k = 0; k < beatDots.length; k++) {
+        beatDots[k].classList.toggle("on", k === ((beatIdx % 4) + 4) % 4);
+      }
+    }
+    progressFill.style.width = Math.min(100, Math.max(0, (t / songEnd) * 100)) + "%";
+    timeLabel.textContent = fmtTime(t) + " / " + fmtTime(songEnd);
+
+    for (var n = 0; n < notes.length; n++) {
+      var note = notes[n];
+      var diff = note.time - t;
+      var endDiff = note.end - t;
+
+      if (note.state === "hit" || note.state === "done") continue;
+
+      if (note.state === "pending" && diff < -MISS_AFTER) {
+        missNote(note);
+        if (state !== "playing") return;
+      }
+
+      /* forgiving long-note catch: pressed a touch early and kept holding */
+      if (note.state === "pending" && note.isHold &&
+          pressCount[note.lane] > 0 &&
+          diff <= 0.04 && diff >= -0.12 &&
+          pressStartGame[note.lane] >= note.time - 0.3 &&
+          pressStartGame[note.lane] <= note.time + 0.04) {
+        judgeNote(note, Math.max(-WINDOWS[2].max, pressStartGame[note.lane] - note.time));
+        if (state !== "playing") return;
+      }
+
+      if (note.state === "holding") {
+        if (t >= note.end) {
+          if (pressCount[note.lane] > 0 || note.releasedAt === null ||
+              t - note.releasedAt <= HOLD_GRACE + 0.03) {
+            completeHold(note);
+          } else {
+            breakHold(note);
+          }
+          if (state !== "playing") return;
+          continue;
+        }
+        if (pressCount[note.lane] === 0) {
+          if (note.releasedAt === null) note.releasedAt = t;
+          else if (t - note.releasedAt > HOLD_GRACE && note.end - t > 0.12) {
+            breakHold(note);
+            if (state !== "playing") return;
+          }
+        } else {
+          note.releasedAt = null;
+        }
+        if (note.state === "holding") {
+          while (note.nextTick <= t && note.nextTick < note.end) {
+            tickHold(note);
+            note.nextTick += eighth;
+          }
+        }
+      }
+
+      /* --- render --- */
+      if (diff > song.travel + 0.15 && note.state !== "holding") {
+        if (note.el.style.visibility !== "hidden") note.el.style.visibility = "hidden";
+        if (note.tailEl && note.tailEl.style.visibility !== "hidden") note.tailEl.style.visibility = "hidden";
+        continue;
+      }
+      if (endDiff < -0.4) {
+        note.el.style.visibility = "hidden";
+        if (note.tailEl) note.tailEl.style.visibility = "hidden";
+        continue;
+      }
+      var headY = receptorY + diff * speed;
+      if (note.state === "pending" || note.state === "missed") {
+        note.el.style.visibility = "visible";
+        note.el.style.transform = "translate(-50%, " + (headY - noteSize / 2).toFixed(1) + "px)";
+      } else {
+        note.el.style.visibility = "hidden";
+      }
+      if (note.tailEl) {
+        var topY, bottomY = receptorY + endDiff * speed;
+        if (note.state === "holding" || note.state === "broken") topY = receptorY;
+        else topY = headY;
+        var h = bottomY - topY;
+        if (h > 6) {
+          note.tailEl.style.visibility = "visible";
+          note.tailEl.style.top = topY.toFixed(1) + "px";
+          note.tailEl.style.height = h.toFixed(1) + "px";
+        } else {
+          note.tailEl.style.visibility = "hidden";
+        }
+      }
+    }
+
+    if (t >= songEnd) finishGame(true);
+  }
+  requestAnimationFrame(loop);
+
+  /* ===== Flow ===== */
+  function clearCountdown() {
+    countdownTimers.forEach(clearTimeout);
+    countdownTimers = [];
+  }
+  function startCountdown() {
+    if (state === "countdown") return;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    window.scrollTo(0, 0);
+    stopPreview(false);
+    stopMusic(true);
+    resumeAudio().then(function () {
+      clearCountdown();
+      buildChart();
+      resetGame();
+      releaseAllLanes();
+      menuOverlay.hidden = true;
+      pauseOverlay.hidden = true;
+      resultOverlay.hidden = true;
+      pauseBtn.hidden = true;
+      countdownOverlay.hidden = false;
+      countdownOverlay.style.pointerEvents = "";
+      state = "countdown";
+      var stepDur = Math.min(0.62, Math.max(0.45, songBeat(song))) * 1000;
+      var steps = ["3", "2", "1", "GO!"];
+      steps.forEach(function (label, idx) {
+        countdownTimers.push(setTimeout(function () {
+          countdownNum.textContent = label;
+          countdownNum.classList.toggle("go", label === "GO!");
+          countdownNum.classList.remove("tick");
+          void countdownNum.offsetWidth;
+          countdownNum.classList.add("tick");
+          kick = Math.min(1.2, kick + 0.85);
+          playBeep(label === "GO!");
+          if (label === "GO!") {
+            countdownOverlay.style.pointerEvents = "none";
+            startSong();
+            countdownTimers.push(setTimeout(function () {
+              countdownOverlay.hidden = true;
+            }, 460));
+          }
+        }, idx * stepDur));
+      });
+    });
+  }
+  function startSong() {
+    pausedPerfTotal = 0;
+    if (audioCtx) {
+      startCtxTime = audioCtx.currentTime + 0.06;
+      startPerf = performance.now() + 60;
+    } else {
+      startCtxTime = 0;
+      startPerf = performance.now() + 60;
+    }
+    state = "playing";
+    pauseBtn.hidden = false;
+    startMusic();
+    updateHUD();
+  }
+
+  function finishGame(completed) {
+    if (state === "ended") return;
+    state = "ended";
+    pauseBtn.hidden = true;
+    dangerVignette.classList.remove("on");
+    healthBar.classList.remove("low");
+    laneEls.forEach(function (l) { l.classList.remove("holding"); });
+    if (!completed) {
+      stopMusic(true);
+      missAmp = 1.2;
+      vibrate(90);
+    } else {
+      stopMusicTimer();
+    }
+    var acc = accuracy() || 0;
+    var grade, title;
+    if (!completed) {
+      grade = "✕"; title = "《" + song.title + "》生命歸零，演出中斷了";
+    } else if (acc >= 95) { grade = "S"; title = "《" + song.title + "》完美演出！"; }
+    else if (acc >= 90) { grade = "A"; title = "《" + song.title + "》精彩演出！"; }
+    else if (acc >= 80) { grade = "B"; title = "《" + song.title + "》演出完成！"; }
+    else if (acc >= 70) { grade = "C"; title = "《" + song.title + "》演出完成"; }
+    else { grade = "D"; title = "《" + song.title + "》演出完成，再接再厲"; }
+    var gradeEl = document.getElementById("result-grade");
+    gradeEl.textContent = grade;
+    gradeEl.style.color = completed ? "" : "#ff5a5a";
+    gradeEl.style.textShadow = completed ? "" : "0 6px 0 rgba(0,0,0,.5), 0 0 56px rgba(255,90,90,.55)";
+    document.getElementById("result-title").textContent = title;
+    document.getElementById("result-hold").innerHTML =
+      "長鍵完成 <b>" + holdsDone + " / " + holdsTotal + "</b>" +
+      (counts.brk > 0 ? " · 斷鍵 " + counts.brk + " 次" : " · 一次都沒斷！");
+    document.getElementById("res-score").textContent = score.toLocaleString("en-US");
+    document.getElementById("res-acc").textContent = acc.toFixed(1) + "%";
+    document.getElementById("res-combo").textContent = maxCombo;
+    document.getElementById("res-sick").textContent = counts.sick;
+    document.getElementById("res-good").textContent = counts.good;
+    document.getElementById("res-bad").textContent = counts.bad;
+    document.getElementById("res-miss").textContent = counts.miss;
+    setTimeout(function () {
+      if (state === "ended") resultOverlay.hidden = false;
+    }, completed ? 350 : 700);
+  }
+
+  function pauseGame() {
+    if (state !== "playing") return;
+    frozenTime = gameTime();
+    pauseStartPerf = performance.now();
+    state = "paused";
+    pauseOverlay.hidden = false;
+    if (audioCtx && audioCtx.state === "running") audioCtx.suspend();
+  }
+  function resumeGame() {
+    if (state !== "paused") return;
+    resumeAudio().then(function () {
+      pausedPerfTotal += performance.now() - pauseStartPerf;
+      state = "playing";
+      pauseOverlay.hidden = true;
+      /* fresh grace window for any long note in progress */
+      var t = gameTime();
+      notes.forEach(function (n) {
+        if (n.state === "holding" && pressCount[n.lane] === 0) n.releasedAt = t;
+      });
+      updateHUD();
+    });
+  }
+  function toMenu() {
+    clearCountdown();
+    stopMusic(true);
+    state = "menu";
+    releaseAllLanes();
+    buildChart();
+    resetGame();
+    pauseOverlay.hidden = true;
+    resultOverlay.hidden = true;
+    countdownOverlay.hidden = true;
+    menuOverlay.hidden = false;
+    pauseBtn.hidden = true;
+    refreshSongCards();
+    resumeAudio().then(function () {
+      if (state === "menu") startPreview(song);
+    });
+  }
+
+  document.getElementById("start-btn").addEventListener("click", startCountdown);
+  document.getElementById("again-btn").addEventListener("click", startCountdown);
+  document.getElementById("restart-btn").addEventListener("click", function () {
+    resumeAudio().then(startCountdown);
+  });
+  document.getElementById("resume-btn").addEventListener("click", resumeGame);
+  document.getElementById("quit-btn").addEventListener("click", function () {
+    resumeAudio().then(toMenu);
+  });
+  document.getElementById("result-menu-btn").addEventListener("click", toMenu);
+  pauseBtn.addEventListener("click", pauseGame);
+
+  /* ===== Input ===== */
+  window.addEventListener("keydown", function (e) {
+    var laneIdx = LANE_KEYS.indexOf(e.code);
+    if (laneIdx !== -1) {
+      e.preventDefault();
+      if (!e.repeat) pressLane(laneIdx, e.timeStamp);
+      return;
+    }
+    if (e.code === "Escape" || e.code === "KeyP") {
+      if (state === "playing") pauseGame();
+      else if (state === "paused") resumeGame();
+    }
+    if ((e.code === "Enter" || e.code === "Space") && state === "menu" &&
+        document.activeElement === document.body) {
+      e.preventDefault();
+      startCountdown();
+    }
+  });
+  window.addEventListener("keyup", function (e) {
+    var laneIdx = LANE_KEYS.indexOf(e.code);
+    if (laneIdx !== -1) releaseLane(laneIdx);
+  });
+  window.addEventListener("blur", function () {
+    releaseAllLanes();
+    if (state === "playing") pauseGame();
+    if (state === "menu") stopPreview(false);
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      releaseAllLanes();
+      if (state === "playing") pauseGame();
+      if (state === "menu") stopPreview(false);
+    }
+  });
+
+  laneEls.forEach(function (lane, idx) {
+    lane.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      try { lane.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      pressLane(idx, e.timeStamp);
+    });
+    lane.addEventListener("pointerup", function () { releaseLane(idx); });
+    lane.addEventListener("pointercancel", function () { releaseLane(idx); });
+    lane.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  });
+
+  /* ===== Init ===== */
+  buildChart();
+  resetGame();
+  refreshSongCards();
+  measure();
+})();
+</script>
+</body>
+</html>
